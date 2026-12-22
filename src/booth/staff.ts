@@ -81,6 +81,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
   let clearConfirmation: number | null = null;
 
   const showMessage = (text: string) => { message.textContent = text; };
+  const scoreCount = (n: number) => `${n} ${n === 1 ? 'score' : 'scores'}`;
   const setCancelVisible = (visible: boolean) => {
     cancelButton.setAttribute('aria-hidden', String(!visible));
     cancelButton.tabIndex = visible ? 0 : -1;
@@ -167,7 +168,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
         showMessage('There are no scores to clear.');
         return;
       }
-      clearButton.textContent = `Yes, clear ${clearConfirmation} scores`;
+      clearButton.textContent = `Yes, clear ${scoreCount(clearConfirmation)}`;
       setCancelVisible(true);
       showMessage('Confirm clearing today’s board.');
       return;
@@ -177,7 +178,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
     clearConfirmation = null;
     clearButton.textContent = 'Clear today’s board';
     setCancelVisible(false);
-    showMessage(`Cleared ${removed} scores.`);
+    showMessage(`Cleared ${scoreCount(removed)}.`);
     refreshHealth();
   });
   cancelButton.addEventListener('click', () => {
