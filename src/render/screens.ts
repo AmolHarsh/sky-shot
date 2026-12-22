@@ -1,4 +1,5 @@
 import { H, TIMING, TIERS, W } from '../config';
+import { ATTRACT_TIMING, attractElapsedAt, attractSlideAt, type AttractSlide } from '../core/attract';
 import { clamp, easeOutCubic, makeRng } from '../core/math';
 import { FlickRound, ReactRound, TrackRound } from '../core/rounds';
 import { tierFor } from '../core/scoring';
@@ -54,12 +55,15 @@ function orb(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, alp
 
 function crosshair(ctx: CanvasRenderingContext2D, x: number, y: number, color = '#FFFFFF') {
   ctx.save();
-  ctx.strokeStyle = 'rgba(0,20,60,0.55)';
-  ctx.lineWidth = 6;
-  const seg = (ax: number, ay: number, bx: number, by: number) => { ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); };
-  for (const pass of [0, 1]) {
-    if (pass) { ctx.strokeStyle = color; ctx.lineWidth = 2.5; }
-    seg(x - 22, y, x - 8, y); seg(x + 8, y, x + 22, y); seg(x, y - 22, x, y - 8); seg(x, y + 8, x, y + 22);
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.strokeStyle = pass ? color : 'rgba(0,20,60,0.55)';
+    ctx.lineWidth = pass ? 2.5 : 6;
+    ctx.beginPath();
+    ctx.moveTo(x - 22, y); ctx.lineTo(x - 8, y);
+    ctx.moveTo(x + 8, y); ctx.lineTo(x + 22, y);
+    ctx.moveTo(x, y - 22); ctx.lineTo(x, y - 8);
+    ctx.moveTo(x, y + 8); ctx.lineTo(x, y + 22);
+    ctx.stroke();
   }
   ctx.fillStyle = color;
   ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
@@ -124,8 +128,63 @@ const demo = (() => {
   return Array.from({ length: 7 }, () => ({ x: rng.range(120, W - 120), y: rng.range(220, H - 160), r: rng.range(24, 46), ph: rng.range(0, 6), sp: rng.range(0.3, 0.7) }));
 })();
 
+const FLICK_DEMO_TARGETS: readonly [number, number][] = [[510, 500], [960, 650], [1410, 500]];
+
+function previousAttractSlide(slide: AttractSlide): AttractSlide {
+  switch (slide) {
+    case 'title': return 'challenge';
+    case 'flick': return 'title';
+    case 'track': return 'flick';
+    case 'react': return 'track';
+    case 'challenge': return 'react';
+  }
+}
+
+function attractSlideDuration(slide: AttractSlide): number {
+  return slide === 'title' ? ATTRACT_TIMING.titleMs
+    : slide === 'challenge' ? ATTRACT_TIMING.challengeMs
+      : ATTRACT_TIMING.beatMs;
+}
+
+function drawAttractSlide(f: Frame, slide: AttractSlide, elapsedMs: number, top: ReturnType<BoardSource['today']>) {
+  if (slide === 'title') drawAttractTitle(f, top);
+  else if (slide === 'challenge') drawTodayChallenge(f.ctx, top);
+  else drawHowItPlays(f.ctx, slide, elapsedMs);
+}
+
 export function drawAttract(f: Frame) {
-  const { ctx, now, board, hits } = f;
+  const { ctx, now, board, hits, session } = f;
+  const elapsed = Math.max(0, now - session.phaseAt);
+  const slide = attractSlideAt(elapsed);
+  const slideElapsed = attractElapsedAt(elapsed);
+  const top = board.today(5);
+
+  if (elapsed >= ATTRACT_TIMING.fadeMs && slideElapsed < ATTRACT_TIMING.fadeMs) {
+    const fade = slideElapsed / ATTRACT_TIMING.fadeMs;
+    const previous = previousAttractSlide(slide);
+    const previousElapsed = attractSlideDuration(previous) - ATTRACT_TIMING.fadeMs + slideElapsed;
+    ctx.save();
+    ctx.globalAlpha = 1 - fade;
+    drawAttractSlide(f, previous, previousElapsed, top);
+    ctx.restore();
+    ctx.save();
+    ctx.globalAlpha = fade;
+    drawAttractSlide(f, slide, slideElapsed, top);
+    ctx.restore();
+  } else {
+    drawAttractSlide(f, slide, slideElapsed, top);
+  }
+
+  const pulse = 0.5 + 0.5 * Math.sin(now / 380);
+  ctx.save();
+  ctx.globalAlpha = 0.85 + 0.15 * pulse;
+  button(ctx, hits, 'start', 'Click anywhere to play', 140, 780, 520, 96, { primary: true, px: 36 });
+  ctx.restore();
+  text(ctx, 'Made for a Cloud9 booth  ·  built with JetBrains WebStorm and Junie', W / 2, H - 40, 22, { align: 'center', color: 'rgba(255,255,255,0.5)', weight: 600 });
+}
+
+function drawAttractTitle(f: Frame, top: ReturnType<BoardSource['today']>) {
+  const { ctx, now, board } = f;
   for (const d of demo) orb(ctx, d.x + Math.sin(now / 1000 * d.sp + d.ph) * 40, d.y + Math.cos(now / 1300 * d.sp + d.ph) * 26, d.r, 0.28);
 
   text(ctx, 'BOOTH CHALLENGE  ·  90 SECONDS', 140, 248, 26, { color: C.sky, weight: 800, spacing: 4 });
@@ -150,16 +209,9 @@ export function drawAttract(f: Frame) {
     text(ctx, s, x + 30, 690, 24, { color: C.dim, weight: 600 });
   });
 
-  const pulse = 0.5 + 0.5 * Math.sin(now / 380);
-  ctx.save();
-  ctx.globalAlpha = 0.85 + 0.15 * pulse;
-  button(ctx, hits, 'start', 'Click anywhere to play', 140, 780, 520, 96, { primary: true, px: 36 });
-  ctx.restore();
-
   // Today's top five.
   panel(ctx, 1210, 200, 580, 700, 32);
   text(ctx, "TODAY'S TOP 5", 1260, 268, 26, { color: C.sky, weight: 800, spacing: 3 });
-  const top = board.today(5);
   if (top.length === 0) text(ctx, 'No scores yet. Be the first!', 1260, 340, 30, { color: C.dim, weight: 600 });
   top.forEach((e, i) => {
     const y = 330 + i * 104;
@@ -169,7 +221,109 @@ export function drawAttract(f: Frame) {
     text(ctx, e.tier, 1330, y + 76, 22, { color: C.dim, weight: 600 });
   });
   text(ctx, `${board.playersToday()} players today`, 1260, 868, 24, { color: C.dim, weight: 600 });
-  text(ctx, 'Made for a Cloud9 booth  ·  built with JetBrains WebStorm and Junie', W / 2, H - 40, 22, { align: 'center', color: 'rgba(255,255,255,0.5)', weight: 600 });
+}
+
+function drawHowItPlays(ctx: CanvasRenderingContext2D, slide: 'flick' | 'track' | 'react', beatElapsed: number) {
+  panel(ctx, 200, 220, 1520, 500, 32);
+
+  if (slide === 'flick') {
+    text(ctx, '1 · FLICK · Snap to targets', W / 2, 310, 38, { align: 'center', color: C.sky, weight: 800, shadow: true });
+    const segmentMs = ATTRACT_TIMING.beatMs / FLICK_DEMO_TARGETS.length;
+    const hit = Math.min(FLICK_DEMO_TARGETS.length - 1, Math.floor(beatElapsed / segmentMs));
+    const segmentProgress = (beatElapsed - hit * segmentMs) / segmentMs;
+    const targetX = FLICK_DEMO_TARGETS[hit][0], targetY = FLICK_DEMO_TARGETS[hit][1];
+    const fromX = hit === 0 ? 360 : FLICK_DEMO_TARGETS[hit - 1][0];
+    const fromY = hit === 0 ? 690 : FLICK_DEMO_TARGETS[hit - 1][1];
+    const snap = clamp(segmentProgress / 0.16, 0, 1);
+    const ghostX = fromX + (targetX - fromX) * snap;
+    const ghostY = fromY + (targetY - fromY) * snap;
+
+    for (let i = 0; i < FLICK_DEMO_TARGETS.length; i++) {
+      const [x, y] = FLICK_DEMO_TARGETS[i];
+      orb(ctx, x, y, 42, i === hit ? 1 : 0.5);
+    }
+    if (segmentProgress > 0.16 && segmentProgress < 0.82) {
+      const age = (segmentProgress - 0.16) / 0.66;
+      ctx.save();
+      ctx.globalAlpha = 1 - age;
+      ctx.strokeStyle = C.gold;
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(targetX, targetY, 34 + age * 68, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 4;
+        ctx.moveTo(targetX + Math.cos(angle) * 18, targetY + Math.sin(angle) * 18);
+        ctx.lineTo(targetX + Math.cos(angle) * (48 + age * 26), targetY + Math.sin(angle) * (48 + age * 26));
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    crosshair(ctx, ghostX, ghostY, C.gold);
+  } else if (slide === 'track') {
+    text(ctx, '2 · TRACK · Stay on the glider', W / 2, 310, 38, { align: 'center', color: C.sky, weight: 800, shadow: true });
+    const phase = beatElapsed / ATTRACT_TIMING.beatMs * Math.PI * 2;
+    const x = W / 2 + Math.sin(phase) * 330;
+    const y = 520 + Math.sin(phase * 2) * 112;
+    const heading = Math.atan2(Math.cos(phase * 2) * 224, Math.cos(phase) * 330);
+    glider(ctx, x, y, 52, heading, C.gold);
+    crosshair(ctx, x - Math.cos(heading) * 62, y - Math.sin(heading) * 62, C.white);
+  } else {
+    text(ctx, '3 · REACT · Beat the lightning', W / 2, 310, 38, { align: 'center', color: C.sky, weight: 800, shadow: true });
+    const cycle = beatElapsed % 3_000;
+    if (cycle >= 700 && cycle < 930) {
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.fillStyle = '#EAF6FF';
+      ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = C.white;
+      ctx.shadowColor = C.sky;
+      ctx.shadowBlur = 32;
+      ctx.lineWidth = 12;
+      ctx.lineJoin = 'round';
+      const pts = bolt(13);
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        if (i) ctx.lineTo(pts[i][0], pts[i][1]);
+        else ctx.moveTo(pts[i][0], pts[i][1]);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (cycle >= 930 && cycle < 2_500) {
+      text(ctx, '226 ms', W / 2, 530, 104, { align: 'center', weight: 900, color: C.gold, shadow: true });
+      text(ctx, 'FAST REACTION', W / 2, 600, 28, { align: 'center', weight: 800, spacing: 4 });
+    } else {
+      text(ctx, 'Wait for it…', W / 2, 550, 44, { align: 'center', color: C.dim, weight: 700 });
+    }
+  }
+}
+
+function drawTodayChallenge(ctx: CanvasRenderingContext2D, top: ReturnType<BoardSource['today']>) {
+  panel(ctx, 180, 200, 1560, 540, 32);
+  text(ctx, "TODAY'S CHALLENGE", W / 2, 275, 28, { align: 'center', color: C.sky, weight: 800, spacing: 4 });
+  if (top.length) {
+    text(ctx, "TODAY'S BEST", W / 2, 345, 24, { align: 'center', color: C.dim, weight: 700, spacing: 3 });
+    text(ctx, `${top[0].initials}  ·  ${fmt(top[0].score)}`, W / 2, 435, 68, { align: 'center', weight: 900, shadow: true });
+    text(ctx, 'Can you beat it?', W / 2, 500, 36, { align: 'center', color: C.gold, weight: 700 });
+  } else {
+    text(ctx, "Be the first in today's sky", W / 2, 430, 58, { align: 'center', weight: 900, shadow: true });
+  }
+
+  text(ctx, "TODAY'S TOP 3", W / 2, 565, 22, { align: 'center', color: C.sky, weight: 800, spacing: 3 });
+  for (let i = 0; i < 3; i++) {
+    const x = 270 + i * 480;
+    panel(ctx, x, 590, 420, 100, 20, 'rgba(6,18,42,0.42)');
+    if (top[i]) {
+      text(ctx, `${i + 1}`, x + 32, 650, 34, { color: i === 0 ? C.gold : C.white, weight: 900 });
+      text(ctx, top[i].initials, x + 92, 650, 34, { weight: 800, spacing: 3 });
+      text(ctx, fmt(top[i].score), x + 388, 650, 34, { align: 'right', weight: 800 });
+    } else {
+      text(ctx, 'No score yet', x + 210, 650, 26, { align: 'center', color: C.dim, weight: 600 });
+    }
+  }
 }
 
 // ------------------------------------------------------------------ intro + countdown
