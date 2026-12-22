@@ -130,7 +130,7 @@ function runGame() {
       runsStarted: session.runsStarted, runsSaved,
     }),
     onOpenChange(open, at) {
-      if (open) pausedAt = at;
+      if (open) { pausedAt = at; sound.trackOff(); }
       else if (pausedAt !== null) { pausedFor += at - pausedAt; pausedAt = null; }
     },
   });

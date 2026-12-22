@@ -1,6 +1,7 @@
 import type { BoothChannel } from './channel';
 import { Leaderboard, STORAGE_KEY } from './leaderboard';
 import { estimateStorageBytes, formatElapsed } from './staff-metrics';
+import { isStaffShortcut } from './staff-shortcut';
 import type { StorageLike } from './types';
 import type { Sound } from '../audio';
 
@@ -38,7 +39,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
         <button type="button" data-today>Download today’s scores (CSV)</button>
         <button type="button" data-all>Download all scores (CSV)</button>
         <button type="button" data-clear>Clear today’s board</button>
-        <button type="button" data-cancel hidden>Cancel</button>
+        <button type="button" data-cancel aria-hidden="true" tabindex="-1">Cancel</button>
       </div>
       <p class="skyshot-staff-message" data-message role="status" aria-live="polite"></p>
     </section>`;
@@ -59,6 +60,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
     .skyshot-staff button { min-height: 48px; padding: 9px 14px; border: 1px solid #78dfff; border-radius: 8px; background: #102b50; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
     .skyshot-staff button:hover, .skyshot-staff button:focus-visible { background: #174875; outline: 3px solid #ffdf78; outline-offset: 2px; }
     .skyshot-staff [data-clear] { border-color: #ff9a91; }
+    .skyshot-staff [data-cancel][aria-hidden="true"] { visibility: hidden; }
     .skyshot-staff-message { min-height: 1.4em; margin: 12px 0 0; color: #ffdf78; }
     @media (max-width: 600px) { .skyshot-staff-card { padding: 18px; } .skyshot-staff-health, .skyshot-staff-controls { grid-template-columns: 1fr; } }
   `;
@@ -79,6 +81,10 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
   let clearConfirmation: number | null = null;
 
   const showMessage = (text: string) => { message.textContent = text; };
+  const setCancelVisible = (visible: boolean) => {
+    cancelButton.setAttribute('aria-hidden', String(!visible));
+    cancelButton.tabIndex = visible ? 0 : -1;
+  };
 
   function refreshHealth() {
     const stats = options.health();
@@ -107,7 +113,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
       previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       root.hidden = false;
       clearConfirmation = null;
-      cancelButton.hidden = true;
+      setCancelVisible(false);
       clearButton.textContent = 'Clear today’s board';
       showMessage('');
       refreshHealth();
@@ -162,7 +168,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
         return;
       }
       clearButton.textContent = `Yes, clear ${clearConfirmation} scores`;
-      cancelButton.hidden = false;
+      setCancelVisible(true);
       showMessage('Confirm clearing today’s board.');
       return;
     }
@@ -170,14 +176,14 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
     options.channel.send({ type: 'scores' });
     clearConfirmation = null;
     clearButton.textContent = 'Clear today’s board';
-    cancelButton.hidden = true;
+    setCancelVisible(false);
     showMessage(`Cleared ${removed} scores.`);
     refreshHealth();
   });
   cancelButton.addEventListener('click', () => {
     clearConfirmation = null;
     clearButton.textContent = 'Clear today’s board';
-    cancelButton.hidden = true;
+    setCancelVisible(false);
     showMessage('');
   });
 
@@ -186,7 +192,7 @@ export function createStaffPanel(options: StaffPanelOptions): { isOpen(): boolea
   root.addEventListener('click', (event) => event.stopPropagation());
 
   window.addEventListener('keydown', (event) => {
-    if (!open && event.ctrlKey && event.altKey && event.key.toLowerCase() === 's') {
+    if (!open && isStaffShortcut(event)) {
       event.preventDefault();
       event.stopImmediatePropagation();
       setOpen(true);
