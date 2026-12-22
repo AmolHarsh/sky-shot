@@ -1,0 +1,221 @@
+import { H, W } from './config';
+import { Sound } from './audio';
+import { BoothChannel } from './booth/channel';
+import { Leaderboard, MemoryStorage } from './booth/leaderboard';
+import type { StorageLike } from './booth/types';
+import { ReactRound, TrackRound } from './core/rounds';
+import { Session, type SessionEvent } from './core/session';
+import { Fx } from './render/fx';
+import { countdownValue, drawAttract, drawIntro, drawPlay, drawResults, drawSaved, type Frame } from './render/screens';
+import { Sky, type Mood } from './render/sky';
+import { C, Hits } from './render/ui';
+
+// ------------------------------------------------------------------ canvas that fits any booth screen
+
+const canvas = document.getElementById('c') as HTMLCanvasElement;
+const ctx = canvas.getContext('2d', { alpha: false })!;
+let scale = 1, offX = 0, offY = 0, dpr = 1;
+
+function resize() {
+  dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(window.innerWidth * dpr);
+  canvas.height = Math.round(window.innerHeight * dpr);
+  scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+  offX = (window.innerWidth - W * scale) / 2;
+  offY = (window.innerHeight - H * scale) / 2;
+}
+window.addEventListener('resize', resize);
+resize();
+
+const toLogical = (cx: number, cy: number): [number, number] => [(cx - offX) / scale, (cy - offY) / scale];
+
+function beginFrame() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = '#04102A';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * offX, dpr * offY);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, W, H);
+  ctx.clip();
+}
+
+// ------------------------------------------------------------------ booth storage, shared with the big screen
+
+function pickStorage(): StorageLike {
+  try {
+    localStorage.setItem('skyshot.probe', '1');
+    localStorage.removeItem('skyshot.probe');
+    return localStorage;
+  } catch {
+    return new MemoryStorage();
+  }
+}
+const board = new Leaderboard(pickStorage());
+const channel = new BoothChannel();
+channel.on((m) => { if (m.type === 'scores') board.reload(); });
+
+// ------------------------------------------------------------------ game
+
+const sound = new Sound();
+const sky = new Sky();
+const fx = new Fx();
+const hits = new Hits();
+const pointer = { x: W / 2, y: H / 2, seen: false };
+
+export const session = new Session({
+  save(result, initials) {
+    const out = board.add({
+      initials, score: result.total, tier: result.tier,
+      flickAccuracy: result.flick.accuracy, flickAvgMs: result.flick.avgHitMs,
+      trackShare: result.track.onTargetShare,
+      reactBestMs: result.react.bestMs, reactMedianMs: result.react.medianMs,
+    });
+    channel.send({ type: 'scores' });
+    return { rankToday: out.rankToday, playersToday: out.playersToday, beatShare: out.beatShare, isTopToday: out.rankToday === 1 };
+  },
+}, performance.now());
+
+let combo = 0;
+let lastCountdown: number | null = null;
+
+function moodFor(): Mood {
+  switch (session.phase) {
+    case 'attract': return 'dawn';
+    case 'results': case 'saved': return 'glow';
+    default: return session.kind === 'flick' ? 'day' : session.kind === 'track' ? 'dusk' : 'night';
+  }
+}
+
+function handle(e: SessionEvent) {
+  switch (e.type) {
+    case 'phase':
+      if (e.phase === 'attract') { fx.clear(); sound.trackOff(); }
+      if (e.phase === 'results') { sound.trackOff(); sound.fanfare(); }
+      if (e.phase === 'saved') { fx.burst(W / 2, 470, 60, C.gold, 900); sound.fanfare(); }
+      broadcast(true);
+      break;
+    case 'roundStart': combo = 0; sound.tick(true); broadcast(true); break;
+    case 'roundEnd': sound.trackOff(); break;
+    case 'abandoned': fx.clear(); sound.trackOff(); break;
+    case 'saved': break;
+    case 'round': {
+      const r = e.event;
+      if (r.type === 'hit') {
+        combo++;
+        fx.burst(r.x, r.y, 22, '#BFEFFF');
+        fx.ring(r.x, r.y, 40, '#FFFFFF');
+        fx.label(r.x, r.y - 30, `+${r.points}`, r.points >= 60 ? C.gold : C.white, 42);
+        sound.hit(combo);
+      } else if (r.type === 'miss') {
+        combo = 0;
+        fx.burst(r.x, r.y, 8, 'rgba(255,255,255,0.6)', 220);
+        fx.label(r.x, r.y - 20, `${r.points}`, C.coral, 32, 600);
+        sound.miss();
+      } else if (r.type === 'expire') {
+        combo = 0;
+        fx.ring(r.x, r.y, 30, 'rgba(255,255,255,0.4)');
+        sound.expire();
+      } else if (r.type === 'lock') sound.trackOn();
+      else if (r.type === 'unlock') sound.trackOff();
+      else if (r.type === 'flash') sound.flash();
+      else if (r.type === 'react') { sound.react(r.ms < 250); fx.burst(W / 2 - 420, 500, 26, C.gold, 700); fx.burst(W / 2 + 420, 500, 26, C.gold, 700); }
+      else if (r.type === 'early') sound.early();
+      else if (r.type === 'slow') sound.miss();
+      break;
+    }
+  }
+}
+
+let lastBroadcast = 0;
+function broadcast(force = false) {
+  const now = performance.now();
+  if (!force && now - lastBroadcast < 500) return;
+  lastBroadcast = now;
+  channel.send({ type: 'status', status: { phase: session.phase, round: session.kind, roundIndex: session.roundIndex, score: session.score, at: Date.now() } });
+}
+
+// ------------------------------------------------------------------ input
+
+window.addEventListener('pointermove', (e) => {
+  const [x, y] = toLogical(e.clientX, e.clientY);
+  pointer.x = x; pointer.y = y; pointer.seen = true;
+  hits.hover = hits.at(x, y);
+  session.pointerMove(x, y, e.timeStamp);
+});
+
+window.addEventListener('pointerdown', (e) => {
+  sound.unlock();
+  const [x, y] = toLogical(e.clientX, e.clientY);
+  pointer.x = x; pointer.y = y; pointer.seen = true;
+  if (session.phase === 'results') {
+    const id = hits.at(x, y);
+    session.pointerMove(x, y, e.timeStamp);
+    if (!id) return;
+    sound.click();
+    if (id === 'save') session.submit(e.timeStamp);
+    else if (id.startsWith('up')) session.cycleLetter(Number(id.slice(2)), -1, e.timeStamp);
+    else if (id.startsWith('dn')) session.cycleLetter(Number(id.slice(2)), 1, e.timeStamp);
+    else if (id.startsWith('slot')) session.slot = Number(id.slice(4));
+    return;
+  }
+  session.pointerDown(x, y, e.timeStamp);
+});
+
+window.addEventListener('keydown', (e) => {
+  sound.unlock();
+  const now = e.timeStamp;
+  if (session.phase === 'attract' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); session.start(now); return; }
+  if (session.phase === 'saved' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); session.pointerDown(pointer.x, pointer.y, now); return; }
+  if (session.phase !== 'results') return;
+  if (e.key === 'Enter') session.submit(now);
+  else if (e.key === 'Backspace') session.backspace(now);
+  else if (e.key === 'ArrowLeft') session.slot = Math.max(0, session.slot - 1);
+  else if (e.key === 'ArrowRight') session.slot = Math.min(2, session.slot + 1);
+  else if (e.key === 'ArrowUp') session.cycleLetter(session.slot, -1, now);
+  else if (e.key === 'ArrowDown') session.cycleLetter(session.slot, 1, now);
+  else if (e.key.length === 1) session.typeLetter(e.key, now);
+});
+
+// ------------------------------------------------------------------ loop
+
+let last = performance.now();
+function frame(now: number) {
+  const dt = Math.min(50, Math.max(0, now - last));
+  last = now;
+  session.update(now);
+  for (const e of session.events) handle(e);
+  session.events.length = 0;
+
+  const cd = countdownValue(session, now);
+  if (cd !== lastCountdown) { if (cd !== null) sound.tick(false); lastCountdown = cd; }
+  if (session.round instanceof TrackRound && session.round.locked) sound.trackPitch(session.round.share());
+
+  sky.setMood(moodFor());
+  let flash = 0;
+  if (session.phase === 'play' && session.round instanceof ReactRound && session.round.phase === 'flash') {
+    flash = Math.max(0.18, 0.95 - session.round.flashAge(now) / 400);
+  }
+
+  beginFrame();
+  sky.draw(ctx, now, dt, flash);
+  hits.clear();
+  const f: Frame = { ctx, now, dt, session, hits, board, pointer };
+  switch (session.phase) {
+    case 'attract': drawAttract(f); break;
+    case 'intro': drawIntro(f); break;
+    case 'play': drawPlay(f); break;
+    case 'results': drawResults(f); break;
+    case 'saved': drawSaved(f); break;
+  }
+  fx.draw(ctx, dt);
+  ctx.restore();
+
+  canvas.style.cursor = session.phase === 'play' ? 'none' : hits.hover ? 'pointer' : 'default';
+  broadcast();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// Test hook for automated play-throughs in development builds only; production builds strip it.
+if (import.meta.env.DEV) (window as unknown as { skyshot: unknown }).skyshot = { session, board, toClient: (x: number, y: number) => [offX + x * scale, offY + y * scale] };
