@@ -4,6 +4,7 @@ export interface ScoreEntry {
   initials: string;
   score: number;
   tier: string;
+  best?: 'flick' | 'track' | 'react';
   flickAccuracy: number;   // 0..1
   flickAvgMs: number;      // average time to hit a flick target
   trackShare: number;      // 0..1 of the tracking round on target

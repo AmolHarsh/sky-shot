@@ -1,0 +1,171 @@
+Junie 26.12.2 (4327.11) (pid=23536): log file: /Users/amol/.junie/logs/log-2026-12-22_122933-pid-23536.log
+[Junie] Skipping project configuration in /Users/amol/hackathons/cloud9-2026/sky-shot/.junie because this directory is untrusted. Run 'junie' interactively to trust it, or pass '--trust-project' (JUNIE_TRUST_PROJECT=true).
+Authenticated successfully
+● Opened file
+.junie/guidelines.md
+The project guidelines were opened as the first step before inspecting the task and implementation.
+● Opened file
+.junie/tasks/01b-board-review-fixes.md
+The task calls for board skill and status updates, related tests, and formatting cleanup.
+● Found "test/**/*.ts" 
+test/board-view.test.ts
+test/coach.test.ts
+test/helpers.ts
+test/rounds.test.ts
+test/session.test.ts
+● Found "src/**/*.ts" 
+src/audio.ts
+src/booth/board-source.ts
+src/booth/board-view.ts
+src/booth/channel.ts
+src/booth/leaderboard.ts
+...
+15 files more
+● Found "ScoreEntry|NewScore|coachTip\(|Now playing|runGame\(|Snap aim|Tracking|Reaction|strongest" 
+src/booth/board-source.ts [1—12]
+src/booth/board-view.ts [1—5]
+src/booth/board-view.ts [8—12]
+src/booth/board-view.ts [16—20]
+src/booth/board-view.ts [22—31]
+...
+28 files more
+● Searched "test/*leaderboard*" 
+No matches found
+● Found "score card|Round \$|phase|Now playing|nowPlaying|coachTip" 
+src/booth/board-view.ts [14—18]
+src/booth/board-view.ts [42—53]
+src/booth/board-view.ts [56—60]
+src/booth/types.ts [25—29]
+src/config.ts [49—53]
+...
+62 files more
+● Opened file
+src/main.ts [1 - 111]
+The main application file was opened to inspect its implementation; no changes were made.
+● Opened file
+test/board-view.test.ts
+The existing board view tests were opened to review their coverage before designing regression tests.
+● Opened file
+src/booth/leaderboard.ts
+The leaderboard file was opened to review score persistence while checking existing test coverage.
+● Opened file
+src/booth/types.ts
+The types file was opened to review the saved score and live booth status definitions.
+● Opened file
+src/booth/board-view.ts
+The board-view file was opened for inspection; no changes were made.
+● Opened file
+src/render/screens.ts [290 - 383]
+The screen-rendering file was opened to check status display and leaderboard coverage; no changes were made.
+! Running: git status --short
+● Found "new Leaderboard|MemoryStorage|Leaderboard\(" 
+src/booth/leaderboard.ts [109—113]
+src/main.ts [3—7]
+src/main.ts [51—58]
+● Opened file
+package.json
+The project defines Vitest as its test runner and includes separate build and type-check scripts.
+● Opened file
+test/session.test.ts
+The session test file was opened to inspect existing game-flow coverage.
+● Opened file
+src/core/session.ts [80 - 200]
+The game session flow was opened for inspection; no changes or test results were reported.
+● Opened file
+src/core/coach.ts
+The coach logic was inspected, but the game save/status flow and test coverage were not examined in this step.
+● Opened file
+src/main.ts [82 - 202]
+The game’s main flow was opened for inspection; no changes or test results were reported.
+● Opened file
+src/render/board.ts
+The leaderboard rendering file was opened for inspection; no changes or test results were reported.
+● git status --short
+| M .gitignore
+| ...
+| ?? .junie/tasks/01b-board-review-fixes.md
+| ?? docs/
+The working tree has modified and added project files, including a new board-view test, along with untracked task and documentation items.
+● Opened file
+src/main.ts [155 - 261]
+The main application file was opened for inspection; no changes were made.
+● Edited files
+Updated test/board-view.test.ts
+Updated the board-view tests to expect saved best-skill labels and to cover status text for intro, results, and saved phases. The test file was updated.
+● Edited files
+Created test/leaderboard.test.ts
+Added a leaderboard test that verifies a score’s best skill persists after reloading from shared storage.
+! Running: npm test -- test/board-view.test.ts test/leaderboard.test.ts
+● npm test -- test/board-view.test.ts test/leaderboard.test.ts
+| > sky-shot@1.0.0 test
+| ...
+| 101|
+| ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+● Edited files
+Updated src/booth/types.ts
+Updated src/booth/board-view.ts
+Updated src/main.ts
+The leaderboard now supports a saved strongest skill, uses updated skill labels, and displays status text according to the game phase. The game’s save callback now records the coached strongest skill.
+● Opened file
+src/booth/board-view.ts
+The source file was opened for review; no changes or validation results were reported.
+● Opened file
+test/board-view.test.ts
+The board-view test file was opened for review; no changes or validation results were reported.
+● Opened file
+src/main.ts [80 - 200]
+The source file was opened for review; no changes or validation results were reported.
+● Opened file
+src/main.ts [240 - 263]
+The source was opened for review; no changes or validation results were reported.
+! Running: sed -i '' '94,258{/^$/!s/^/  /;}' src/main.ts
+● sed -i '' '94,258{/^$/!s/^/  /;}' src/main.ts
+The command completed successfully with no output.
+! Running: npm run typecheck && npm test
+● npm run typecheck && npm test
+| > sky-shot@1.0.0 typecheck
+| ...
+| Start at  12:36:32
+| Duration  1.20s (transform 112ms, setup 0ms, collect 172ms, tests 847ms, environment 824ms, prepare 148ms)
+Typecheck completed successfully, and all 36 tests across five test files passed.
+! Running: git diff -- src/main.ts src/booth/types.ts src/booth/board-view.ts test/board-view.test.ts
+! Running: git status --short && git diff --check HEAD
+● Opened file
+src/booth/board-view.ts
+The file was opened for review; no test or diff status was reported.
+● Opened file
+src/main.ts [82 - 202]
+The file was opened for a final review after typechecking and all 36 tests passed; the result provides no diff or status confirmation.
+● git status --short && git diff --check HEAD
+| M .gitignore
+| ...
+| ?? docs/
+| ?? test/leaderboard.test.ts
+The diff check completed successfully. Git status shows modified, added, and untracked files.
+● git diff -- src/main.ts src/booth/types.ts src/booth/board-view.ts test/board-view.test.ts
+| diff --git a/src/booth/board-view.ts b/src/booth/board-view.ts
+| ...
+| const status: BoothStatus = { phase: 'play', round: 'react', roundIndex: 2, score: 99, at: 10_000 };
+| const attract: BoothStatus = { ...status, phase: 'attract', at: 20_000 };
+The diff review confirmed changes to score persistence, leaderboard display, and board status messaging, alongside `runGame()` reformatting. The diff completed successfully, and the earlier typecheck and all 36 tests passed.
+! Running: git diff -w -- src/main.ts
+● git diff -w -- src/main.ts
+| diff --git a/src/main.ts b/src/main.ts
+| ...
+| trackShare: result.track.onTargetShare,
+| reactBestMs: result.react.bestMs, reactMedianMs: result.react.medianMs,
+The whitespace-insensitive diff shows changes beyond formatting: a coach-tip import and a `best` value added to the saved leaderboard result.
+● TASK RESULT
+Implemented the board-review fixes and kept the changes in the working tree without committing.
+### Changes
+- Persisted the score’s strongest skill, display it on the board with legacy fallback, and use Flick/Track/React labels.
+- Added phase-specific board status copy and reindented `runGame()` without changing behavior.
+- Added board-view and leaderboard round-trip tests.
+### Verification
+- `npm run typecheck && npm test` passed; all 36 tests passed.
+# FILES
+Updated test/board-view.test.ts
+Created test/leaderboard.test.ts
+Updated src/booth/types.ts
+Updated src/booth/board-view.ts
+Updated src/main.ts
