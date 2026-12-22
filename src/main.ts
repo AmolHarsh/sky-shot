@@ -3,6 +3,8 @@ import { Sound } from './audio';
 import { BoothChannel } from './booth/channel';
 import { buildBoardView } from './booth/board-view';
 import { Leaderboard, MemoryStorage } from './booth/leaderboard';
+import { createStaffPanel } from './booth/staff';
+import { RollingFps } from './booth/staff-metrics';
 import type { BoothStatus, StorageLike } from './booth/types';
 import { coachTip } from './core/coach';
 import { ReactRound, TrackRound } from './core/rounds';
@@ -54,7 +56,8 @@ function pickStorage(): StorageLike {
     return new MemoryStorage();
   }
 }
-const board = new Leaderboard(pickStorage());
+const storage = pickStorage();
+const board = new Leaderboard(storage);
 const channel = new BoothChannel();
 
 // ------------------------------------------------------------------ game
@@ -94,6 +97,12 @@ function runGame() {
   channel.on((m) => { if (m.type === 'scores') board.reload(); });
 
   const sound = new Sound();
+  const openedAt = performance.now();
+  const fps = new RollingFps();
+  let runsSaved = 0;
+  let pausedAt: number | null = null;
+  let pausedFor = 0;
+  const gameTime = (at: number) => pausedAt === null ? at - pausedFor : pausedAt - pausedFor;
   const sky = new Sky();
   const fx = new Fx();
   const hits = new Hits();
@@ -108,10 +117,23 @@ function runGame() {
         trackShare: result.track.onTargetShare,
         reactBestMs: result.react.bestMs, reactMedianMs: result.react.medianMs,
       });
+      runsSaved++;
       channel.send({ type: 'scores' });
       return { rankToday: out.rankToday, playersToday: out.playersToday, beatShare: out.beatShare, isTopToday: out.rankToday === 1 };
     },
   }, performance.now());
+
+  const staffPanel = createStaffPanel({
+    board, channel, sound, storage,
+    health: () => ({
+      fps: fps.average(), uptimeMs: performance.now() - openedAt,
+      runsStarted: session.runsStarted, runsSaved,
+    }),
+    onOpenChange(open, at) {
+      if (open) pausedAt = at;
+      else if (pausedAt !== null) { pausedFor += at - pausedAt; pausedAt = null; }
+    },
+  });
 
   let combo = 0;
   let lastCountdown: number | null = null;
@@ -175,33 +197,36 @@ function runGame() {
   // ------------------------------------------------------------------ input
 
   window.addEventListener('pointermove', (e) => {
+    if (staffPanel.isOpen()) return;
     const [x, y] = toLogical(e.clientX, e.clientY);
     pointer.x = x; pointer.y = y; pointer.seen = true;
     hits.hover = hits.at(x, y);
-    session.pointerMove(x, y, e.timeStamp);
+    session.pointerMove(x, y, gameTime(e.timeStamp));
   });
 
   window.addEventListener('pointerdown', (e) => {
+    if (staffPanel.isOpen()) return;
     sound.unlock();
     const [x, y] = toLogical(e.clientX, e.clientY);
     pointer.x = x; pointer.y = y; pointer.seen = true;
     if (session.phase === 'results') {
       const id = hits.at(x, y);
-      session.pointerMove(x, y, e.timeStamp);
+      session.pointerMove(x, y, gameTime(e.timeStamp));
       if (!id) return;
       sound.click();
-      if (id === 'save') session.submit(e.timeStamp);
-      else if (id.startsWith('up')) session.cycleLetter(Number(id.slice(2)), -1, e.timeStamp);
-      else if (id.startsWith('dn')) session.cycleLetter(Number(id.slice(2)), 1, e.timeStamp);
+      if (id === 'save') session.submit(gameTime(e.timeStamp));
+      else if (id.startsWith('up')) session.cycleLetter(Number(id.slice(2)), -1, gameTime(e.timeStamp));
+      else if (id.startsWith('dn')) session.cycleLetter(Number(id.slice(2)), 1, gameTime(e.timeStamp));
       else if (id.startsWith('slot')) session.slot = Number(id.slice(4));
       return;
     }
-    session.pointerDown(x, y, e.timeStamp);
+    session.pointerDown(x, y, gameTime(e.timeStamp));
   });
 
   window.addEventListener('keydown', (e) => {
+    if (staffPanel.isOpen()) return;
     sound.unlock();
-    const now = e.timeStamp;
+    const now = gameTime(e.timeStamp);
     if (session.phase === 'attract' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); session.start(now); return; }
     if (session.phase === 'saved' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); session.pointerDown(pointer.x, pointer.y, now); return; }
     if (session.phase !== 'results') return;
@@ -216,28 +241,30 @@ function runGame() {
 
   // ------------------------------------------------------------------ loop
 
-  let last = performance.now();
+  let last = gameTime(performance.now());
   function frame(now: number) {
-    const dt = Math.min(50, Math.max(0, now - last));
-    last = now;
-    session.update(now);
+    fps.frame(now);
+    const gameNow = gameTime(now);
+    const dt = Math.min(50, Math.max(0, gameNow - last));
+    last = gameNow;
+    session.update(gameNow);
     for (const e of session.events) handle(e);
     session.events.length = 0;
 
-    const cd = countdownValue(session, now);
+    const cd = countdownValue(session, gameNow);
     if (cd !== lastCountdown) { if (cd !== null) sound.tick(false); lastCountdown = cd; }
     if (session.round instanceof TrackRound && session.round.locked) sound.trackPitch(session.round.share());
 
     sky.setMood(moodFor());
     let flash = 0;
     if (session.phase === 'play' && session.round instanceof ReactRound && session.round.phase === 'flash') {
-      flash = Math.max(0.18, 0.95 - session.round.flashAge(now) / 400);
+      flash = Math.max(0.18, 0.95 - session.round.flashAge(gameNow) / 400);
     }
 
     beginFrame();
-    sky.draw(ctx, now, dt, flash);
+    sky.draw(ctx, gameNow, dt, flash);
     hits.clear();
-    const f: Frame = { ctx, now, dt, session, hits, board, pointer };
+    const f: Frame = { ctx, now: gameNow, dt, session, hits, board, pointer };
     switch (session.phase) {
       case 'attract': drawAttract(f); break;
       case 'intro': drawIntro(f); break;

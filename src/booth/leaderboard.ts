@@ -46,7 +46,7 @@ export class Leaderboard implements BoardSource {
     } catch {
       // Storage full: drop the oldest half and try once more.
       this.entries = this.entries.slice(Math.floor(this.entries.length / 2));
-      this.storage.setItem(this.key, JSON.stringify(this.entries));
+      try { this.storage.setItem(this.key, JSON.stringify(this.entries)); } catch { /* Keep this run usable if storage remains full. */ }
     }
   }
 
@@ -91,14 +91,19 @@ export class Leaderboard implements BoardSource {
   }
 
   /** Every saved run as CSV, for the event team. */
-  toCSV(): string {
-    const head = ['day', 'time', 'initials', 'score', 'tier', 'flick_accuracy_pct', 'flick_avg_ms', 'track_on_target_pct', 'react_best_ms', 'react_median_ms'];
-    const rows = [...this.entries].sort((a, b) => a.at - b.at).map((e) => [
-      e.day, new Date(e.at).toTimeString().slice(0, 8), e.initials, e.score, e.tier,
+  toCSV(entries: readonly ScoreEntry[] = this.entries): string {
+    const head = ['day', 'time', 'initials', 'score', 'tier', 'best_skill', 'flick_accuracy_pct', 'flick_avg_ms', 'track_on_target_pct', 'react_best_ms', 'react_median_ms'];
+    const rows = [...entries].sort((a, b) => a.at - b.at).map((e) => [
+      e.day, new Date(e.at).toTimeString().slice(0, 8), e.initials, e.score, e.tier, e.best ?? '',
       Math.round(e.flickAccuracy * 100), e.flickAvgMs, Math.round(e.trackShare * 100), e.reactBestMs ?? '', e.reactMedianMs ?? '',
-    ].map((v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v))).join(','));
+    ].map(csvValue).join(','));
     return [head.join(','), ...rows].join('\n') + '\n';
   }
+}
+
+function csvValue(value: string | number): string {
+  const text = String(value);
+  return (/[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
 }
 
 function isEntry(e: unknown): e is ScoreEntry {
