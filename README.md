@@ -32,7 +32,12 @@ npm install
 npm run dev          # play at http://localhost:5173
 npm test             # run the tests
 npm run booth        # build the offline version and serve it at http://127.0.0.1:4173
+npm run soak         # play 200 visits in headless Chrome and write docs/booth-soak.md
 ```
+
+## Booth soak
+
+Run `npm run soak` to exercise the built game in headless Chrome. Pass `-- --runs 300` to choose another run count, or set `CHROME_PATH` if Chrome is installed somewhere non-standard. The run is offline and writes its memory, listener, storage and frame-work measurements to [the booth soak report](docs/booth-soak.md).
 
 For an event, open `dist/index.html` in Chrome in full screen (or start Chrome with `--kiosk`).
 

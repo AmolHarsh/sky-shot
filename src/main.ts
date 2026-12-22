@@ -2,13 +2,13 @@ import { H, W } from './config';
 import { Sound } from './audio';
 import { BoothChannel } from './booth/channel';
 import { buildBoardView } from './booth/board-view';
-import { Leaderboard, MemoryStorage } from './booth/leaderboard';
+import { Leaderboard, MemoryStorage, STORAGE_KEY } from './booth/leaderboard';
 import { createStaffPanel } from './booth/staff';
 import { RollingFps } from './booth/staff-metrics';
 import type { BoothStatus, StorageLike } from './booth/types';
 import { coachTip } from './core/coach';
 import { attractSlideAt } from './core/attract';
-import { ReactRound, TrackRound } from './core/rounds';
+import { FlickRound, ReactRound, TrackRound } from './core/rounds';
 import { Session, type SessionEvent } from './core/session';
 import { Fx } from './render/fx';
 import { drawBoard } from './render/board';
@@ -94,20 +94,29 @@ function runBoardView() {
   requestAnimationFrame(boardFrame);
 }
 
+const SOAK_MODE = import.meta.env.MODE === 'soak';
+const SOAK_FRAME_BUFFER_SIZE = 65_536;
+
 function runGame() {
   channel.on((m) => { if (m.type === 'scores') board.reload(); });
 
   const sound = new Sound();
   const openedAt = performance.now();
+  const requestedScale = SOAK_MODE ? Number(new URLSearchParams(window.location.search).get('timeScale') ?? 1) : 1;
+  const timeScale = SOAK_MODE && Number.isFinite(requestedScale) ? Math.min(32, Math.max(1, requestedScale)) : 1;
   const fps = new RollingFps();
   let runsSaved = 0;
   let pausedAt: number | null = null;
   let pausedFor = 0;
-  const gameTime = (at: number) => pausedAt === null ? at - pausedFor : pausedAt - pausedFor;
+  const gameTime = SOAK_MODE
+    ? (at: number) => openedAt + ((pausedAt === null ? at : pausedAt) - openedAt - pausedFor) * timeScale
+    : (at: number) => pausedAt === null ? at - pausedFor : pausedAt - pausedFor;
   const sky = new Sky();
   const fx = new Fx();
   const hits = new Hits();
   const pointer = { x: W / 2, y: H / 2, seen: false };
+  const frameWorkTimes = SOAK_MODE ? new Float32Array(SOAK_FRAME_BUFFER_SIZE) : null;
+  let frameWorkCount = 0;
 
   session = new Session({
     save(result, initials) {
@@ -247,6 +256,7 @@ function runGame() {
 
   let last = gameTime(performance.now());
   function frame(now: number) {
+    const frameStartedAt = SOAK_MODE ? performance.now() : 0;
     fps.frame(now);
     const gameNow = gameTime(now);
     const dt = Math.min(50, Math.max(0, gameNow - last));
@@ -281,12 +291,58 @@ function runGame() {
 
     canvas.style.cursor = session.phase === 'play' ? 'none' : hits.hover ? 'pointer' : 'default';
     broadcast();
+    if (SOAK_MODE) {
+      frameWorkTimes![frameWorkCount % SOAK_FRAME_BUFFER_SIZE] = performance.now() - frameStartedAt;
+      frameWorkCount++;
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  // Test hook for automated play-throughs in development builds only; production builds strip it.
-  if (import.meta.env.DEV) (window as unknown as { skyshot: unknown }).skyshot = { session, board, toClient: (x: number, y: number) => [offX + x * scale, offY + y * scale] };
+  // Test hook for automated play-throughs in development and soak builds; production strips it.
+  if (import.meta.env.DEV || SOAK_MODE) {
+    (window as unknown as { skyshot: unknown }).skyshot = {
+      session,
+      board,
+      timeScale,
+      toClient: (x: number, y: number) => [offX + x * scale, offY + y * scale],
+      state: () => {
+        const round = session.round;
+        const roundState = round instanceof FlickRound
+          ? { kind: round.kind, target: round.target ? { x: round.target.x, y: round.target.y, r: round.target.r } : null }
+          : round instanceof TrackRound
+            ? { kind: round.kind, x: round.x, y: round.y, r: round.r }
+            : round instanceof ReactRound
+              ? { kind: round.kind, phase: round.phase, trial: round.trial }
+              : null;
+        return {
+          phase: session.phase,
+          round: roundState,
+          roundIndex: session.roundIndex,
+          score: session.score,
+          initials: session.initials.join(''),
+          runsStarted: session.runsStarted,
+          runsFinished: session.runsFinished,
+          runsSaved,
+          savedScores: board.all().length,
+          scoreStorageBytes: (storage.getItem(STORAGE_KEY)?.length ?? 0) * 2,
+          effects: {
+            active: fx.active(),
+            sparks: fx.sparks.length,
+            labels: fx.labels.length,
+            rings: fx.rings.length,
+          },
+          queuedEvents: session.events.length,
+        };
+      },
+      frameTimesSince: (cursor: number) => {
+        const start = Math.max(cursor, frameWorkCount - SOAK_FRAME_BUFFER_SIZE);
+        const count = frameWorkCount - start;
+        const times = Array.from({ length: count }, (_, i) => frameWorkTimes![((start + i) % SOAK_FRAME_BUFFER_SIZE)]);
+        return { nextCursor: frameWorkCount, dropped: Math.max(0, start - cursor), times };
+      },
+    };
+  }
 }
 
 if (new URLSearchParams(window.location.search).get('view') === 'board') runBoardView();
