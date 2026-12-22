@@ -17,7 +17,8 @@ Booth staff need a few controls during a long event day, without a keyboard-heav
    - Booth health, refreshed every second: frames per second (rolling average), time since the page opened, runs started and runs saved since opening, scores stored, and roughly how much localStorage the scores use.
    - While the panel is open the game must not react to clicks under the panel.
 2. Wire it into `src/main.ts` for the game view only (not `?view=board`).
-3. `test/leaderboard.test.ts` for `src/booth/leaderboard.ts` using `MemoryStorage`: adding and ranking, ties (earlier score wins), the day rolling over at local midnight, `preview` before saving, corrupt JSON being backed up and reset, storage full (oldest half dropped), the 5,000-entry cap, `clearDay`, and CSV escaping.
+3. Extend `test/leaderboard.test.ts` (it already has a round-trip test for `best`) for `src/booth/leaderboard.ts` using `MemoryStorage`: adding and ranking, ties (earlier score wins), the day rolling over at local midnight, `preview` before saving, corrupt JSON being backed up and reset, storage full (oldest half dropped), the 5,000-entry cap, `clearDay`, and CSV escaping.
+   - Add the saved best skill as a `best_skill` column in `toCSV`, empty for older scores without it.
 4. Put any pure helpers (for example the FPS average or the storage size estimate) in a testable module with tests.
 
 ## Done means
