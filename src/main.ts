@@ -7,6 +7,7 @@ import { createStaffPanel } from './booth/staff';
 import { RollingFps } from './booth/staff-metrics';
 import type { BoothStatus, StorageLike } from './booth/types';
 import { coachTip } from './core/coach';
+import { attractSlideAt } from './core/attract';
 import { ReactRound, TrackRound } from './core/rounds';
 import { Session, type SessionEvent } from './core/session';
 import { Fx } from './render/fx';
@@ -138,9 +139,12 @@ function runGame() {
   let combo = 0;
   let lastCountdown: number | null = null;
 
-  function moodFor(): Mood {
+  function moodFor(now: number): Mood {
     switch (session.phase) {
-      case 'attract': return 'dawn';
+      case 'attract': {
+        const slide = attractSlideAt(now - session.phaseAt);
+        return slide === 'flick' ? 'day' : slide === 'track' ? 'dusk' : slide === 'react' ? 'night' : 'dawn';
+      }
       case 'results': case 'saved': return 'glow';
       default: return session.kind === 'flick' ? 'day' : session.kind === 'track' ? 'dusk' : 'night';
     }
@@ -255,7 +259,7 @@ function runGame() {
     if (cd !== lastCountdown) { if (cd !== null) sound.tick(false); lastCountdown = cd; }
     if (session.round instanceof TrackRound && session.round.locked) sound.trackPitch(session.round.share());
 
-    sky.setMood(moodFor());
+    sky.setMood(moodFor(gameNow));
     let flash = 0;
     if (session.phase === 'play' && session.round instanceof ReactRound && session.round.phase === 'flash') {
       flash = Math.max(0.18, 0.95 - session.round.flashAge(gameNow) / 400);

@@ -1,0 +1,166 @@
+Junie 26.12.2 (4327.11) (pid=31391): log file: /Users/amol/.junie/logs/log-2026-12-22_125200-pid-31391.log
+Authenticated successfully
+● Opened file
+.junie/guidelines.md
+The project guidelines were opened as the first step before implementing the requested demo polish.
+● Opened file
+.junie/tasks/03b-attract-demo-polish.md
+The task description requests full-screen, realistic attract demos for Flick, Track, and React, with matching sky colors, clear labels and captions, and readable overlays. It also requires deterministic, silent demos and passing typecheck and tests.
+● Found "test/**/*.ts" 
+test/attract.test.ts
+test/board-view.test.ts
+test/coach.test.ts
+test/helpers.ts
+test/leaderboard.test.ts
+...
+4 files more
+● Found "src/**/*.ts" 
+src/audio.ts
+src/booth/board-source.ts
+src/booth/board-view.ts
+src/booth/channel.ts
+src/booth/leaderboard.ts
+...
+19 files more
+● Found "attract|HowItPlays|moodFor|grade" in test
+test/attract.test.ts [1—40]
+test/board-view.test.ts [100—109]
+test/coach.test.ts [1—3]
+test/coach.test.ts [10—15]
+test/helpers.ts [38—42]
+...
+4 files more
+● Found "drawHowItPlays|drawPlay|drawReact|moodFor|attractSlideAt|ROUND_INFO|grade" in src
+src/core/attract.ts [18—22]
+src/core/attract.ts [35—39]
+src/core/coach.ts [5—12]
+src/core/coach.ts [25—29]
+src/main.ts [12—16]
+...
+14 files more
+● Opened file
+src/core/rounds.ts [1 - 111]
+Opened the rounds implementation for inspection as part of comparing round rendering and parameters with the demo.
+● Opened file
+src/render/ui.ts
+The UI rendering file was opened for inspection.
+● Opened file
+src/render/sky.ts
+The sky rendering file was opened, but its contents were not summarized.
+● Opened file
+src/render/screens.ts [1 - 111]
+Opened the rendering source to continue comparing round rendering and parameters with the demo; no code changes were made.
+● Opened file
+test/attract.test.ts
+The attract tests cover slide order, timing, and progress calculations; no rendering comparison or new helper test was performed.
+● Opened file
+src/core/attract.ts
+The attract timeline helper was opened for review; the next step is to compare round rendering and parameters with the demo.
+● Opened file
+src/config.ts
+The configuration file was opened, but its contents were not summarized.
+● Opened file
+src/main.ts [120 - 240]
+Opened the relevant section of `main.ts`; no changes were made.
+● Opened file
+src/render/screens.ts [210 - 330]
+The renderer file was opened at the requested location; no changes were made.
+● Opened file
+package.json
+The package configuration provides development, build, booth preview, test, and typecheck scripts.
+● Opened file
+src/main.ts [230 - 290]
+The relevant section of the main source file was opened for inspection.
+● Opened file
+src/render/screens.ts [340 - 460]
+The renderer file was opened, but its contents are not summarized.
+● Opened file
+src/core/scoring.ts
+The scoring file was opened.
+● Opened file
+src/core/rounds.ts [100 - 220]
+The rounds file was opened for inspection; no changes were made.
+● Opened file
+src/render/screens.ts [130 - 250]
+The renderer file was opened for inspection; no changes were made.
+● Opened file
+src/render/screens.ts [395 - 515]
+The renderer file was opened, but its contents are not summarized.
+● Opened file
+src/main.ts [1 - 111]
+The main application file was opened, but its contents were not summarized.
+● Edited files
+Updated test/attract.test.ts
+Added a test for the React demo phase timing, checking the wait, single flash, and result phases across the beat. The test file was updated.
+! Running: npm test -- test/attract.test.ts
+● npm test -- test/attract.test.ts
+| > sky-shot@1.0.0 test
+| ...
+| Start at  12:53:39
+| Duration  494ms (transform 20ms, setup 0ms, collect 26ms, tests 8ms, environment 264ms, prepare 39ms)
+● Opened file
+src/main.ts [128 - 248]
+The source file was opened for inspection; no changes or test results were reported.
+● Opened file
+src/core/attract.ts
+The attract timing file was opened for inspection; no changes were made.
+● Opened file
+src/render/screens.ts [100 - 220]
+The screen-rendering file was opened for inspection; no changes or test results were reported.
+● Edited files
+Updated src/core/attract.ts
+Updated src/render/screens.ts
+Updated src/main.ts
+The attract-mode demos now show timed flick, tracking, and reaction sequences with demo headings and HUD scores. The background mood changes according to the active attract slide.
+! Running: npm run typecheck
+! Running: npm test -- test/attract.test.ts
+● npm test -- test/attract.test.ts
+| > sky-shot@1.0.0 test
+| ...
+| Start at  12:54:28
+| Duration  373ms (transform 20ms, setup 0ms, collect 18ms, tests 2ms, environment 147ms, prepare 29ms)
+The focused attract test passed: all 4 tests succeeded.
+● npm run typecheck
+| > sky-shot@1.0.0 typecheck
+| > tsc --noEmit
+Typecheck completed successfully with no reported errors.
+● Opened file
+src/main.ts [128 - 248]
+The main application file was opened for review; no changes or test results were reported.
+● Opened file
+src/render/screens.ts [210 - 330]
+The render screen file was opened for inspection; no changes or test results were reported.
+● Opened file
+test/attract.test.ts
+The attract test file was opened for review; no changes or test results were reported.
+● Opened file
+src/core/attract.ts
+The attract timing file was opened, but this action provides no update on the tightened test or the render and mood changes.
+● Opened file
+src/render/screens.ts [80 - 200]
+The render screen file was opened for review; no changes or test results were reported.
+● Edited files
+Updated test/attract.test.ts
+The timeline test now asserts exactly 220 consecutive flash frames, and the tautological determinism check was removed. The file was updated.
+! Running: npm run typecheck && npm test
+● npm run typecheck && npm test
+| > sky-shot@1.0.0 typecheck
+| ...
+| Start at  12:55:02
+| Duration  1.43s (transform 205ms, setup 0ms, collect 343ms, tests 969ms, environment 2.07s, prepare 280ms)
+The typecheck completed successfully, and all 53 tests across 8 files passed.
+● TASK RESULT
+Polished the attract demos into full-screen, round-specific gameplay previews with readable calls to action and overlays.
+### Changes
+- Reworked Flick, Track, and React scenes to use real gameplay sizes, HUD styling, demo labels, and round instructions.
+- Added a deterministic React timeline with one flash and a held reaction grade; covered its boundaries and exact duration in tests.
+- Matched attract sky moods to each demo round and improved CTA/footer contrast.
+### Verification
+- `npm run typecheck && npm test` passed (53 tests across 8 files).
+### Notes
+- Left changes uncommitted as requested.
+# FILES
+Updated test/attract.test.ts
+Updated src/core/attract.ts
+Updated src/render/screens.ts
+Updated src/main.ts

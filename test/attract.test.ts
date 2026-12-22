@@ -1,4 +1,4 @@
-import { ATTRACT_TIMING, attractElapsedAt, attractProgressAt, attractSlideAt } from '../src/core/attract';
+import { ATTRACT_TIMING, attractElapsedAt, attractProgressAt, attractSlideAt, reactDemoPhaseAt } from '../src/core/attract';
 
 describe('attract loop timing', () => {
   it('shows each slide in order for its configured duration', () => {
@@ -36,5 +36,18 @@ describe('attract loop timing', () => {
     expect(attractProgressAt(ATTRACT_TIMING.loopMs - 1)).toBeGreaterThanOrEqual(0);
     expect(attractProgressAt(ATTRACT_TIMING.loopMs - 1)).toBeLessThan(1);
     expect(attractProgressAt(ATTRACT_TIMING.loopMs)).toBe(0);
+  });
+
+  it('shows exactly one React flash, then holds the result through the beat', () => {
+    const phases = Array.from({ length: ATTRACT_TIMING.beatMs }, (_, t) => reactDemoPhaseAt(t));
+    const flashes = phases.flatMap((phase, t) => phase === 'flash' ? [t] : []);
+
+    expect(reactDemoPhaseAt(0)).toBe('wait');
+    expect(reactDemoPhaseAt(899)).toBe('wait');
+    expect(reactDemoPhaseAt(900)).toBe('flash');
+    expect(reactDemoPhaseAt(1120)).toBe('result');
+    expect(reactDemoPhaseAt(ATTRACT_TIMING.beatMs - 1)).toBe('result');
+    expect(flashes).toHaveLength(220);
+    expect(flashes.every((t, i) => i === 0 || t === flashes[i - 1] + 1)).toBe(true);
   });
 });

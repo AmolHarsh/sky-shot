@@ -8,6 +8,10 @@ export const ATTRACT_TIMING = {
 } as const;
 
 export type AttractSlide = 'title' | 'flick' | 'track' | 'react' | 'challenge';
+export type ReactDemoPhase = 'wait' | 'flash' | 'result';
+
+const REACT_DEMO_WAIT_MS = 900;
+const REACT_DEMO_FLASH_END_MS = 1120;
 
 const HOW_START_MS = ATTRACT_TIMING.titleMs;
 const CHALLENGE_START_MS = HOW_START_MS + ATTRACT_TIMING.howMs;
@@ -39,4 +43,11 @@ export function attractProgressAt(elapsedMs: number): number {
     : slide === 'challenge' ? ATTRACT_TIMING.challengeMs
       : ATTRACT_TIMING.beatMs;
   return attractElapsedAt(elapsedMs) / duration;
+}
+
+export function reactDemoPhaseAt(elapsedMs: number): ReactDemoPhase {
+  const t = Number.isFinite(elapsedMs) ? Math.max(0, elapsedMs) : 0;
+  if (t < REACT_DEMO_WAIT_MS) return 'wait';
+  if (t < REACT_DEMO_FLASH_END_MS) return 'flash';
+  return 'result';
 }

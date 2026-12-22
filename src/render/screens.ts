@@ -1,8 +1,8 @@
-import { H, TIMING, TIERS, W } from '../config';
-import { ATTRACT_TIMING, attractElapsedAt, attractSlideAt, type AttractSlide } from '../core/attract';
+import { FLICK, H, TIMING, TIERS, TRACK, W } from '../config';
+import { ATTRACT_TIMING, attractElapsedAt, attractSlideAt, reactDemoPhaseAt, type AttractSlide } from '../core/attract';
 import { clamp, easeOutCubic, makeRng } from '../core/math';
 import { FlickRound, ReactRound, TrackRound } from '../core/rounds';
-import { tierFor } from '../core/scoring';
+import { reactPoints, tierFor } from '../core/scoring';
 import { coachTip } from '../core/coach';
 import { ROUND_ORDER, type Session } from '../core/session';
 import type { BoardSource } from '../booth/board-source';
@@ -88,7 +88,7 @@ function glider(ctx: CanvasRenderingContext2D, x: number, y: number, size: numbe
   ctx.restore();
 }
 
-function hud(f: Frame) {
+function hud(f: Frame, score = f.session.score, roundIndex = f.session.roundIndex) {
   const { ctx, session } = f;
   const g = ctx.createLinearGradient(0, 0, 0, 120);
   g.addColorStop(0, 'rgba(3,10,30,0.55)');
@@ -99,7 +99,7 @@ function hud(f: Frame) {
   // Round pills.
   const pw = 210, gap = 18, x0 = W / 2 - (pw * 3 + gap * 2) / 2;
   ROUND_ORDER.forEach((k, i) => {
-    const x = x0 + i * (pw + gap), cur = i === session.roundIndex, done = i < session.roundIndex;
+    const x = x0 + i * (pw + gap), cur = i === roundIndex, done = i < roundIndex;
     ctx.save();
     roundRect(ctx, x, 40, pw, 50, 25);
     ctx.fillStyle = cur ? C.white : done ? 'rgba(255,255,255,0.28)' : 'rgba(255,255,255,0.12)';
@@ -108,7 +108,7 @@ function hud(f: Frame) {
     text(ctx, `${i + 1}  ${ROUND_INFO[k].title}`, x + pw / 2, 66, 24, { align: 'center', baseline: 'middle', color: cur ? C.ink : C.white, weight: 700 });
   });
   text(ctx, 'SCORE', W - 64, 30, 17, { align: 'right', color: C.dim, weight: 700, spacing: 2, baseline: 'top' });
-  text(ctx, fmt(session.score), W - 64, 96, 44, { align: 'right', weight: 800 });
+  text(ctx, fmt(score), W - 64, 96, 44, { align: 'right', weight: 800 });
 
   const r = session.round;
   if (session.phase === 'play' && r && r.durationMs) {
@@ -128,7 +128,13 @@ const demo = (() => {
   return Array.from({ length: 7 }, () => ({ x: rng.range(120, W - 120), y: rng.range(220, H - 160), r: rng.range(24, 46), ph: rng.range(0, 6), sp: rng.range(0.3, 0.7) }));
 })();
 
-const FLICK_DEMO_TARGETS: readonly [number, number][] = [[510, 500], [960, 650], [1410, 500]];
+const FLICK_DEMO_TARGETS: readonly [number, number][] = [[340, 430], [960, 660], [1580, 430]];
+const FLICK_DEMO_HIT_AT = 0.72;
+const FLICK_DEMO_POINTS = 31;
+/** The demo score carries across the three demo slides, like a real run. */
+const FLICK_DEMO_TOTAL = FLICK_DEMO_TARGETS.length * FLICK_DEMO_POINTS;
+const TRACK_DEMO_SHARE = 0.9;
+const REACT_DEMO_MS = 226;
 
 function previousAttractSlide(slide: AttractSlide): AttractSlide {
   switch (slide) {
@@ -149,7 +155,7 @@ function attractSlideDuration(slide: AttractSlide): number {
 function drawAttractSlide(f: Frame, slide: AttractSlide, elapsedMs: number, top: ReturnType<BoardSource['today']>) {
   if (slide === 'title') drawAttractTitle(f, top);
   else if (slide === 'challenge') drawTodayChallenge(f.ctx, top);
-  else drawHowItPlays(f.ctx, slide, elapsedMs);
+  else drawHowItPlays(f, slide, elapsedMs);
 }
 
 export function drawAttract(f: Frame) {
@@ -175,12 +181,27 @@ export function drawAttract(f: Frame) {
     drawAttractSlide(f, slide, slideElapsed, top);
   }
 
+  ctx.save();
+  roundRect(ctx, 120, 762, 560, 132, 34);
+  ctx.fillStyle = 'rgba(3,10,30,0.82)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+
   const pulse = 0.5 + 0.5 * Math.sin(now / 380);
   ctx.save();
   ctx.globalAlpha = 0.85 + 0.15 * pulse;
   button(ctx, hits, 'start', 'Click anywhere to play', 140, 780, 520, 96, { primary: true, px: 36 });
   ctx.restore();
-  text(ctx, 'Made for a Cloud9 booth  ·  built with JetBrains WebStorm and Junie', W / 2, H - 40, 22, { align: 'center', color: 'rgba(255,255,255,0.5)', weight: 600 });
+  const footer = ctx.createLinearGradient(0, H - 132, 0, H);
+  footer.addColorStop(0, 'rgba(3,10,30,0)');
+  footer.addColorStop(0.45, 'rgba(3,10,30,0.78)');
+  footer.addColorStop(1, 'rgba(3,10,30,0.9)');
+  ctx.fillStyle = footer;
+  ctx.fillRect(0, H - 132, W, 132);
+  text(ctx, 'Made for a Cloud9 booth  ·  built with JetBrains WebStorm and Junie', W / 2, H - 40, 22, { align: 'center', color: C.white, weight: 600, shadow: true });
 }
 
 function drawAttractTitle(f: Frame, top: ReturnType<BoardSource['today']>) {
@@ -223,54 +244,62 @@ function drawAttractTitle(f: Frame, top: ReturnType<BoardSource['today']>) {
   text(ctx, `${board.playersToday()} players today`, 1260, 868, 24, { color: C.dim, weight: 600 });
 }
 
-function drawHowItPlays(ctx: CanvasRenderingContext2D, slide: 'flick' | 'track' | 'react', beatElapsed: number) {
-  panel(ctx, 200, 220, 1520, 500, 32);
-
+function drawHowItPlays(f: Frame, slide: 'flick' | 'track' | 'react', beatElapsed: number) {
+  const { ctx } = f;
+  let score = 0;
   if (slide === 'flick') {
-    text(ctx, '1 · FLICK · Snap to targets', W / 2, 310, 38, { align: 'center', color: C.sky, weight: 800, shadow: true });
     const segmentMs = ATTRACT_TIMING.beatMs / FLICK_DEMO_TARGETS.length;
-    const hit = Math.min(FLICK_DEMO_TARGETS.length - 1, Math.floor(beatElapsed / segmentMs));
-    const segmentProgress = (beatElapsed - hit * segmentMs) / segmentMs;
-    const targetX = FLICK_DEMO_TARGETS[hit][0], targetY = FLICK_DEMO_TARGETS[hit][1];
-    const fromX = hit === 0 ? 360 : FLICK_DEMO_TARGETS[hit - 1][0];
-    const fromY = hit === 0 ? 690 : FLICK_DEMO_TARGETS[hit - 1][1];
-    const snap = clamp(segmentProgress / 0.16, 0, 1);
+    const targetIndex = Math.min(FLICK_DEMO_TARGETS.length - 1, Math.floor(beatElapsed / segmentMs));
+    const segmentProgress = Math.min(1, (beatElapsed - targetIndex * segmentMs) / segmentMs);
+    const targetX = FLICK_DEMO_TARGETS[targetIndex][0], targetY = FLICK_DEMO_TARGETS[targetIndex][1];
+    const fromX = targetIndex === 0 ? 960 : FLICK_DEMO_TARGETS[targetIndex - 1][0];
+    const fromY = targetIndex === 0 ? 700 : FLICK_DEMO_TARGETS[targetIndex - 1][1];
+    const snap = clamp(segmentProgress / 0.18, 0, 1);
     const ghostX = fromX + (targetX - fromX) * snap;
     const ghostY = fromY + (targetY - fromY) * snap;
+    const pop = easeOutCubic(segmentProgress / 0.12);
+    orb(ctx, targetX, targetY, FLICK.radiusStart * (0.65 + 0.35 * pop));
 
-    for (let i = 0; i < FLICK_DEMO_TARGETS.length; i++) {
-      const [x, y] = FLICK_DEMO_TARGETS[i];
-      orb(ctx, x, y, 42, i === hit ? 1 : 0.5);
-    }
-    if (segmentProgress > 0.16 && segmentProgress < 0.82) {
-      const age = (segmentProgress - 0.16) / 0.66;
+    if (segmentProgress >= FLICK_DEMO_HIT_AT) {
+      const age = (segmentProgress - FLICK_DEMO_HIT_AT) / (1 - FLICK_DEMO_HIT_AT);
       ctx.save();
       ctx.globalAlpha = 1 - age;
       ctx.strokeStyle = C.gold;
       ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(targetX, targetY, 34 + age * 68, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(targetX, targetY, FLICK.radiusStart + 10 + age * 54, 0, Math.PI * 2); ctx.stroke();
       ctx.beginPath();
       for (let i = 0; i < 8; i++) {
         const angle = i * Math.PI / 4;
-        ctx.moveTo(targetX + Math.cos(angle) * 18, targetY + Math.sin(angle) * 18);
-        ctx.lineTo(targetX + Math.cos(angle) * (48 + age * 26), targetY + Math.sin(angle) * (48 + age * 26));
+        ctx.moveTo(targetX + Math.cos(angle) * 22, targetY + Math.sin(angle) * 22);
+        ctx.lineTo(targetX + Math.cos(angle) * (FLICK.radiusStart + 18 + age * 24), targetY + Math.sin(angle) * (FLICK.radiusStart + 18 + age * 24));
       }
       ctx.stroke();
       ctx.restore();
+      text(ctx, '+31', targetX, targetY - FLICK.radiusStart - 24 - age * 58, 36, { align: 'center', weight: 900, color: C.gold, shadow: true });
     }
     crosshair(ctx, ghostX, ghostY, C.gold);
+    score = Math.min(FLICK_DEMO_TARGETS.length, targetIndex + (segmentProgress >= FLICK_DEMO_HIT_AT ? 1 : 0)) * FLICK_DEMO_POINTS;
   } else if (slide === 'track') {
-    text(ctx, '2 · TRACK · Stay on the glider', W / 2, 310, 38, { align: 'center', color: C.sky, weight: 800, shadow: true });
     const phase = beatElapsed / ATTRACT_TIMING.beatMs * Math.PI * 2;
-    const x = W / 2 + Math.sin(phase) * 330;
-    const y = 520 + Math.sin(phase * 2) * 112;
-    const heading = Math.atan2(Math.cos(phase * 2) * 224, Math.cos(phase) * 330);
-    glider(ctx, x, y, 52, heading, C.gold);
-    crosshair(ctx, x - Math.cos(heading) * 62, y - Math.sin(heading) * 62, C.white);
+    const x = W / 2 + Math.sin(phase) * 460;
+    const y = 500 + Math.sin(phase * 2) * 140;
+    const heading = Math.atan2(Math.cos(phase * 2) * 280, Math.cos(phase) * 460);
+    const share = Math.min(TRACK_DEMO_SHARE, beatElapsed / ATTRACT_TIMING.beatMs * TRACK_DEMO_SHARE);
+    ctx.save();
+    ctx.lineWidth = 9;
+    ctx.strokeStyle = C.gold;
+    ctx.beginPath(); ctx.arc(x, y, TRACK.radiusStart, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,209,102,0.16)';
+    ctx.fill();
+    ctx.restore();
+    glider(ctx, x, y, TRACK.radiusStart * 0.62, heading, C.gold);
+    crosshair(ctx, x, y, C.gold);
+    text(ctx, `${Math.round(share * 100)}%`, W / 2, 360, 104, { align: 'center', weight: 900, color: C.gold, shadow: true });
+    text(ctx, 'ON TARGET', W / 2, 416, 28, { align: 'center', color: C.white, weight: 800, spacing: 3, shadow: true });
+    score = FLICK_DEMO_TOTAL + Math.round(TRACK.maxPoints * share);
   } else {
-    text(ctx, '3 · REACT · Beat the lightning', W / 2, 310, 38, { align: 'center', color: C.sky, weight: 800, shadow: true });
-    const cycle = beatElapsed % 3_000;
-    if (cycle >= 700 && cycle < 930) {
+    const phase = reactDemoPhaseAt(beatElapsed);
+    if (phase === 'flash') {
       ctx.save();
       ctx.globalAlpha = 0.72;
       ctx.fillStyle = '#EAF6FF';
@@ -291,14 +320,41 @@ function drawHowItPlays(ctx: CanvasRenderingContext2D, slide: 'flick' | 'track' 
       }
       ctx.stroke();
       ctx.restore();
-    }
-    if (cycle >= 930 && cycle < 2_500) {
-      text(ctx, '226 ms', W / 2, 530, 104, { align: 'center', weight: 900, color: C.gold, shadow: true });
-      text(ctx, 'FAST REACTION', W / 2, 600, 28, { align: 'center', weight: 800, spacing: 4 });
+      text(ctx, 'CLICK!', W / 2, 590, 120, { align: 'center', weight: 900, color: C.ink, shadow: true });
+    } else if (phase === 'result') {
+      text(ctx, `${REACT_DEMO_MS} ms`, W / 2, 560, 140, { align: 'center', weight: 900, color: C.gold, shadow: true });
+      text(ctx, grade(REACT_DEMO_MS), W / 2, 640, 44, { align: 'center', weight: 700, color: C.white, shadow: true });
     } else {
-      text(ctx, 'Wait for it…', W / 2, 550, 44, { align: 'center', color: C.dim, weight: 700 });
+      text(ctx, 'Wait for it…', W / 2, 580, 64, { align: 'center', color: C.white, weight: 800, shadow: true });
     }
   }
+
+  if (slide === 'react') {
+    score = FLICK_DEMO_TOTAL + Math.round(TRACK.maxPoints * TRACK_DEMO_SHARE) + (reactDemoPhaseAt(beatElapsed) === 'result' ? reactPoints(REACT_DEMO_MS) : 0);
+  }
+  hud(f, score, slide === 'flick' ? 0 : slide === 'track' ? 1 : 2);
+  drawDemoHeading(ctx, slide);
+}
+
+function drawDemoHeading(ctx: CanvasRenderingContext2D, slide: 'flick' | 'track' | 'react') {
+  const info = ROUND_INFO[slide];
+  const shade = ctx.createLinearGradient(0, 128, 0, 286);
+  shade.addColorStop(0, 'rgba(3,10,30,0.82)');
+  shade.addColorStop(1, 'rgba(3,10,30,0)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 128, W, 158);
+
+  ctx.save();
+  roundRect(ctx, 64, 144, 136, 48, 24);
+  ctx.fillStyle = 'rgba(3,10,30,0.84)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+  text(ctx, 'DEMO', 132, 168, 20, { align: 'center', baseline: 'middle', weight: 900, color: C.white, spacing: 2 });
+  text(ctx, info.title.toUpperCase(), W / 2, 184, 50, { align: 'center', weight: 900, color: C.gold, shadow: true, spacing: 3 });
+  text(ctx, info.line, W / 2, 230, 27, { align: 'center', weight: 700, color: C.white, shadow: true });
 }
 
 function drawTodayChallenge(ctx: CanvasRenderingContext2D, top: ReturnType<BoardSource['today']>) {
